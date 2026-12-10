@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OAuth PoC</title>
+  <!-- Auth0 SPA SDK 2.1.x (UMD build, exposes global `auth0`) -->
+  <script src="https://cdn.auth0.com/js/auth0-spa-js/2.1/auth0-spa-js.production.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    button { font-size: 1rem; padding: 6px 14px; margin: 4px 6px 4px 0; cursor: pointer; }
+    pre { background: #f4f4f4; border: 1px solid #ddd; padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+    .label { font-weight: 600; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>OAuth PoC (Auth0, authorization code + PKCE)</h1>
+
+  <div>
+    <button id="login">Log in</button>
+    <button id="logout">Log out</button>
+  </div>
+
+  <p id="status">Loading...</p>
+
+  <div>
+    <button id="call-public">Call public API</button>
+    <button id="call-private">Call protected API</button>
+    <button id="call-scoped">Call scoped API</button>
+  </div>
+
+  <div class="label">API response</div>
+  <pre id="output">(nothing yet)</pre>
+
+  <div class="label">Access token (JWT)</div>
+  <pre id="token">(none)</pre>
+
+<script>
+  let auth0Client;
+  let config;
+
+  const $ = (id) => document.getElementById(id);
+  const show = (id, value) => {
+    $(id).textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  };
+
+  async function init() {
+    // Config comes from the server's auth_config.json (public values only).
+    const res = await fetch('/auth_config.json');
+    config = await res.json();
+
+    auth0Client = await auth0.createAuth0Client({
+      domain: config.domain,
+      clientId: config.clientId,
+      authorizationParams: {
+        redirect_uri: window.location.origin + '/callback',
+        audience: config.audience,
+        scope: 'openid profile email read:messages',
+      },
+      // cacheLocation defaults to 'memory'; useRefreshTokens defaults to false.
+    });
+
+    // Handle the redirect back from Auth0 (?code=...&state=...).
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('code') && params.has('state')) {
+      try {
+        await auth0Client.handleRedirectCallback();
+      } catch (e) {
+        show('output', 'Callback error: ' + e.message);
+      }
+      window.history.replaceState({}, document.title, '/');
+    } else if (params.has('error')) {
+      show('output', `Auth0 error: ${params.get('error')} - ${params.get('error_description')}`);
+      window.history.replaceState({}, document.title, '/');
+    }
+
+    await renderAuthState();
+  }
+
+  async function renderAuthState() {
+    const loggedIn = await auth0Client.isAuthenticated();
+    $('login').disabled = loggedIn;
+    $('logout').disabled = !loggedIn;
+    if (loggedIn) {
+      const user = await auth0Client.getUser();
+      $('status').textContent = `Logged in as ${user.name || ''} (${user.email || 'no email'})`;
+    } else {
+      $('status').textContent = 'Not logged in.';
+    }
+  }
+
+  async function callApi(path, withToken) {
+    try {
+      const headers = {};
+      if (withToken) {
+        const token = await auth0Client.getTokenSilently({
+          authorizationParams: { audience: config.audience },
+	  scope: 'openid profile email read:messages',
+        });
+        headers.Authorization = `Bearer ${token}`;
+        show('token', token);
+      }
+      const res = await fetch(path, { headers });
+      const body = await res.json().catch(() => ({}));
+      show('output', { request: `GET ${path}`, status: res.status, body });
+    } catch (e) {
+      show('output', `Error calling ${path}: ${e.error || ''} ${e.message}`);
+    }
+  }
+
+  $('login').onclick = () => auth0Client.loginWithRedirect();
+  $('logout').onclick = () =>
+    auth0Client.logout({ logoutParams: { returnTo: window.location.origin } });
+  $('call-public').onclick = () => callApi('/api/public', false);
+  $('call-private').onclick = () => callApi('/api/private', true);
+  $('call-scoped').onclick = () => callApi('/api/private-scoped', true);
+
+  init().catch((e) => { $('status').textContent = 'Init error: ' + e.message; });
+</script>
+</body>
+</html>

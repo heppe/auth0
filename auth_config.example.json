@@ -1,0 +1,5 @@
+{
+  "domain": "YOUR_TENANT.us.auth0.com",
+  "clientId": "YOUR_CLIENT_ID",
+  "audience": "https://oauth-poc-api"
+}
