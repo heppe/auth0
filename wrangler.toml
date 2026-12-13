@@ -1,0 +1,8 @@
+name = "travisheppe-auth0"
+main = "worker.js"
+compatibility_date = "2026-12-12"
+
+routes = [
+  { pattern = "travisheppe.com/auth0*", zone_name = "travisheppe.com" },
+  { pattern = "www.travisheppe.com/auth0*", zone_name = "travisheppe.com" }
+]

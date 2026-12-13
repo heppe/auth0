@@ -82,3 +82,13 @@ auth0-poc/
 - **`/api/private` returns 401 after login**: `audience` in `auth_config.json` must equal the API identifier, and the token must be issued for it. Check the `aud` claim at jwt.io.
 - **`invalid_token`/issuer errors**: `domain` must be the tenant domain with no `https://` and no trailing slash.
 - **Logout error**: Allowed Logout URLs must include `http://localhost:3000`.
+
+## Cloudflare Worker deployment
+
+`worker.js` serves the SPA and JWT-verified API routes under `/auth0/`. Deploy it with `wrangler deploy` (routes are in `wrangler.toml`).
+
+In the Auth0 application settings, add these production URLs alongside the localhost ones:
+
+- **Allowed Callback URLs:** `https://travisheppe.com/auth0/callback`, `https://www.travisheppe.com/auth0/callback`
+- **Allowed Logout URLs:** `https://travisheppe.com/auth0/`, `https://www.travisheppe.com/auth0/`
+- **Allowed Web Origins:** `https://travisheppe.com`, `https://www.travisheppe.com`
